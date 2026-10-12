@@ -5,6 +5,7 @@ import com.paymentengine.domain.model.Account;
 import com.paymentengine.domain.model.Transaction;
 import com.paymentengine.domain.model.TransactionType;
 import com.paymentengine.repository.AccountRepository;
+import com.paymentengine.repository.IdempotencyKeyRepository;
 import com.paymentengine.repository.TransactionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,13 +41,16 @@ class TransactionServiceConcurrencyTest {
     private TransactionRepository transactionRepository;
 
     @Autowired
+    private IdempotencyKeyRepository idempotencyKeyRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Test
     @DisplayName("concurrent withdrawals that would overdraw the account are safely rejected, others succeed via retry")
     void concurrentWithdrawalsNeverOverdrawTheAccount() throws InterruptedException {
-        TransactionService service =
-                new TransactionService(accountRepository, transactionRepository, transactionManager);
+        TransactionService service = new TransactionService(
+                accountRepository, transactionRepository, idempotencyKeyRepository, transactionManager);
 
         Account account = service.openAccount("concurrency-test-customer");
         service.deposit(account.getId(), new BigDecimal("100.00"));

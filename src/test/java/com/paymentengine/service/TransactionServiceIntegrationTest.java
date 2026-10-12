@@ -5,6 +5,7 @@ import com.paymentengine.domain.exception.InsufficientBalanceException;
 import com.paymentengine.domain.model.Account;
 import com.paymentengine.domain.model.Transaction;
 import com.paymentengine.repository.AccountRepository;
+import com.paymentengine.repository.IdempotencyKeyRepository;
 import com.paymentengine.repository.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,13 +35,17 @@ class TransactionServiceIntegrationTest {
     private TransactionRepository transactionRepository;
 
     @Autowired
+    private IdempotencyKeyRepository idempotencyKeyRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     private TransactionService service;
 
     @BeforeEach
     void setUp() {
-        service = new TransactionService(accountRepository, transactionRepository, transactionManager);
+        service = new TransactionService(
+                accountRepository, transactionRepository, idempotencyKeyRepository, transactionManager);
     }
 
     @Nested
