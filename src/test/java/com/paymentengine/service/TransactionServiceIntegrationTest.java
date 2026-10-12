@@ -1,9 +1,12 @@
 package com.paymentengine.service;
 
 import com.paymentengine.domain.exception.AccountNotFoundException;
+import com.paymentengine.domain.exception.IdempotencyKeyReuseException;
 import com.paymentengine.domain.exception.InsufficientBalanceException;
 import com.paymentengine.domain.model.Account;
+import com.paymentengine.domain.model.IdempotencyKey;
 import com.paymentengine.domain.model.Transaction;
+import com.paymentengine.domain.model.TransactionType;
 import com.paymentengine.repository.AccountRepository;
 import com.paymentengine.repository.IdempotencyKeyRepository;
 import com.paymentengine.repository.TransactionRepository;
@@ -18,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -172,6 +176,85 @@ class TransactionServiceIntegrationTest {
                     .add(service.getBalance(bob))
                     .add(service.getBalance(carol));
             assertEquals(money("1400.00"), total);
+        }
+    }
+
+    @Nested
+    class Idempotency {
+
+        @Test
+        @DisplayName("replaying a deposit with the same key returns the same transaction and changes the balance once")
+        void replayedDepositAppliesOnce() {
+            UUID id = openAccountWith("customer-1", "0");
+
+            Transaction first = service.deposit(id, money("100.00"), "key-1", "hash-1");
+            Transaction second = service.deposit(id, money("100.00"), "key-1", "hash-1");
+
+            assertEquals(first.getId(), second.getId());
+            assertBalance(id, "100.00");
+            assertEquals(1, transactionRepository.findByAccountId(id).size());
+
+            Optional<IdempotencyKey> stored = idempotencyKeyRepository.findById("key-1");
+            assertTrue(stored.isPresent());
+            assertEquals("hash-1", stored.get().getRequestHash());
+            assertEquals(first.getId(), stored.get().getResultTransactionId());
+        }
+
+        @Test
+        @DisplayName("the same key with a different request hash is rejected and has no effect")
+        void sameKeyWithDifferentRequestIsRejected() {
+            UUID id = openAccountWith("customer-1", "0");
+            service.deposit(id, money("100.00"), "key-1", "hash-1");
+
+            assertThrows(IdempotencyKeyReuseException.class,
+                    () -> service.deposit(id, money("500.00"), "key-1", "hash-2"));
+
+            assertBalance(id, "100.00");
+            assertEquals(1, transactionRepository.findByAccountId(id).size());
+        }
+
+        @Test
+        @DisplayName("different keys apply independently")
+        void differentKeysApplyIndependently() {
+            UUID id = openAccountWith("customer-1", "0");
+
+            service.deposit(id, money("100.00"), "key-1", "hash-1");
+            service.deposit(id, money("100.00"), "key-2", "hash-1");
+
+            assertBalance(id, "200.00");
+            assertEquals(2, transactionRepository.findByAccountId(id).size());
+        }
+
+        @Test
+        @DisplayName("a business failure does not consume the key, so the same key can be used again")
+        void businessFailureDoesNotConsumeTheKey() {
+            UUID id = openAccountWith("customer-1", "40.00");
+
+            assertThrows(InsufficientBalanceException.class,
+                    () -> service.withdraw(id, money("100.00"), "key-1", "hash-1"));
+            assertTrue(idempotencyKeyRepository.findById("key-1").isEmpty());
+
+            service.deposit(id, money("100.00"));
+            Transaction retried = service.withdraw(id, money("100.00"), "key-1", "hash-1");
+
+            assertEquals(TransactionType.WITHDRAWAL, retried.getType());
+            assertBalance(id, "40.00");
+            assertTrue(idempotencyKeyRepository.findById("key-1").isPresent());
+        }
+
+        @Test
+        @DisplayName("replaying a transfer with the same key does not move money again")
+        void replayedTransferMovesMoneyOnce() {
+            UUID source = openAccountWith("customer-source", "200.00");
+            UUID target = openAccountWith("customer-target", "0");
+
+            service.transfer(source, target, money("75.00"), "key-1", "hash-1");
+            service.transfer(source, target, money("75.00"), "key-1", "hash-1");
+
+            assertBalance(source, "125.00");
+            assertBalance(target, "75.00");
+            assertEquals(2, transactionRepository.findByAccountId(source).size());
+            assertEquals(1, transactionRepository.findByAccountId(target).size());
         }
     }
 
