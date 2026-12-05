@@ -22,7 +22,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -300,7 +300,7 @@ class TransactionServiceTest {
             UUID accountId = UUID.randomUUID();
             Transaction stored = new Transaction(
                     accountId, new BigDecimal("100.00"), TransactionType.DEPOSIT, TransactionStatus.APPROVED);
-            IdempotencyKey storedKey = new IdempotencyKey("key-1", "hash-1", stored.getId(), LocalDateTime.now());
+            IdempotencyKey storedKey = new IdempotencyKey("key-1", "hash-1", stored.getId(), Instant.now());
             when(idempotencyKeyRepository.findById("key-1")).thenReturn(Optional.of(storedKey));
             when(transactionRepository.findById(stored.getId())).thenReturn(Optional.of(stored));
 
@@ -315,7 +315,7 @@ class TransactionServiceTest {
         @Test
         void deposit_withKnownKeyAndDifferentHash_isRejected() {
             UUID accountId = UUID.randomUUID();
-            IdempotencyKey storedKey = new IdempotencyKey("key-1", "hash-1", UUID.randomUUID(), LocalDateTime.now());
+            IdempotencyKey storedKey = new IdempotencyKey("key-1", "hash-1", UUID.randomUUID(), Instant.now());
             when(idempotencyKeyRepository.findById("key-1")).thenReturn(Optional.of(storedKey));
 
             assertThrows(IdempotencyKeyReuseException.class,
@@ -330,7 +330,7 @@ class TransactionServiceTest {
             Account account = new Account("customer-1");
             Transaction stored = new Transaction(
                     account.getId(), new BigDecimal("100.00"), TransactionType.DEPOSIT, TransactionStatus.APPROVED);
-            IdempotencyKey storedKey = new IdempotencyKey("key-1", "hash-1", stored.getId(), LocalDateTime.now());
+            IdempotencyKey storedKey = new IdempotencyKey("key-1", "hash-1", stored.getId(), Instant.now());
 
             when(idempotencyKeyRepository.findById("key-1"))
                     .thenReturn(Optional.empty(), Optional.of(storedKey));
@@ -367,7 +367,7 @@ class TransactionServiceTest {
             Transaction storedWithdrawal = new Transaction(
                     sourceId, new BigDecimal("50.00"), TransactionType.WITHDRAWAL, TransactionStatus.APPROVED);
             IdempotencyKey storedKey = new IdempotencyKey(
-                    "key-1", "hash-1", storedWithdrawal.getId(), LocalDateTime.now());
+                    "key-1", "hash-1", storedWithdrawal.getId(), Instant.now());
             when(idempotencyKeyRepository.findById("key-1")).thenReturn(Optional.of(storedKey));
             when(transactionRepository.findById(storedWithdrawal.getId())).thenReturn(Optional.of(storedWithdrawal));
 

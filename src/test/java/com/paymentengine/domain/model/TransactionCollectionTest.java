@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -181,8 +181,8 @@ class TransactionCollectionTest {
 
         @Test
         void topByAmount_shouldBreakTiesDeterministicallyByCreatedAt() {
-            LocalDateTime earlier = LocalDateTime.of(2026, 1, 1, 10, 0);
-            LocalDateTime later   = LocalDateTime.of(2026, 1, 1, 11, 0);
+            Instant earlier = Instant.parse("2026-01-01T10:00:00Z");
+            Instant later   = Instant.parse("2026-01-01T11:00:00Z");
 
             Transaction tieA = transaction(UUID.randomUUID(), UUID.randomUUID(), "100.00", TransactionStatus.APPROVED, earlier);
             Transaction tieB = transaction(UUID.randomUUID(), UUID.randomUUID(), "100.00", TransactionStatus.APPROVED, later);
@@ -287,15 +287,15 @@ class TransactionCollectionTest {
     }
 
     private static Transaction transaction(UUID id, String amount, TransactionStatus status) {
-        return transaction(id, UUID.randomUUID(), amount, status, LocalDateTime.of(2026, 5, 14, 12, 0));
+        return transaction(id, UUID.randomUUID(), amount, status, Instant.parse("2026-05-14T12:00:00Z"));
     }
 
     private static Transaction transactionForAccount(UUID accountId, String amount, TransactionStatus status) {
-        return transaction(UUID.randomUUID(), accountId, amount, status, LocalDateTime.of(2026, 5, 14, 12, 0));
+        return transaction(UUID.randomUUID(), accountId, amount, status, Instant.parse("2026-05-14T12:00:00Z"));
     }
 
     private static Transaction transaction(UUID id, UUID accountId, String amount,
-                                           TransactionStatus status, LocalDateTime createdAt) {
+                                           TransactionStatus status, Instant createdAt) {
         return new Transaction(id, accountId, new BigDecimal(amount), TransactionType.PAYMENT, status, createdAt);
     }
 }

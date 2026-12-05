@@ -7,7 +7,8 @@ import org.springframework.data.domain.Persistable;
 import org.springframework.data.relational.core.mapping.Table;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -20,7 +21,7 @@ public final class Transaction implements Persistable<UUID> {
     private final BigDecimal amount;
     private final TransactionType type;
     private final TransactionStatus status;
-    private final LocalDateTime createdAt;
+    private final Instant createdAt;
 
     @Transient
     private final boolean isNew;
@@ -31,7 +32,7 @@ public final class Transaction implements Persistable<UUID> {
             TransactionType type,
             TransactionStatus status
     ) {
-        this(UUID.randomUUID(), accountId, amount, type, status, LocalDateTime.now(), true);
+        this(UUID.randomUUID(), accountId, amount, type, status, Instant.now().truncatedTo(ChronoUnit.MICROS), true);
     }
 
     @PersistenceCreator
@@ -41,7 +42,7 @@ public final class Transaction implements Persistable<UUID> {
             BigDecimal amount,
             TransactionType type,
             TransactionStatus status,
-            LocalDateTime createdAt
+            Instant createdAt
     ) {
         this(id, accountId, amount, type, status, createdAt, false);
     }
@@ -52,7 +53,7 @@ public final class Transaction implements Persistable<UUID> {
             BigDecimal amount,
             TransactionType type,
             TransactionStatus status,
-            LocalDateTime createdAt,
+            Instant createdAt,
             boolean isNew
     ) {
         this.id = Objects.requireNonNull(id, "id must not be null");
@@ -98,7 +99,7 @@ public final class Transaction implements Persistable<UUID> {
         return status;
     }
 
-    public LocalDateTime getCreatedAt() {
+    public Instant getCreatedAt() {
         return createdAt;
     }
 }

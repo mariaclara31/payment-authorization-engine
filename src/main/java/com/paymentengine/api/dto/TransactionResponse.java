@@ -3,7 +3,7 @@ package com.paymentengine.api.dto;
 import com.paymentengine.domain.model.Transaction;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -15,7 +15,7 @@ public record TransactionResponse(
         BigDecimal amount,
         String type,
         String status,
-        LocalDateTime createdAt
+        Instant createdAt
 ) {
     /**
      * Maps a domain {@link Transaction} to its API representation.

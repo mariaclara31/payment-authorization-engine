@@ -1,8 +1,8 @@
 package com.paymentengine.api.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-public record ErrorResponse(LocalDateTime timestamp,
+public record ErrorResponse(Instant timestamp,
                             int status,
                             String error,
                             String message) {

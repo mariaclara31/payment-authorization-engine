@@ -7,7 +7,8 @@ import org.springframework.data.domain.Persistable;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -19,13 +20,13 @@ public final class IdempotencyKey implements Persistable<String> {
     private final String id;
     private final String requestHash;
     private final UUID resultTransactionId;
-    private final LocalDateTime createdAt;
+    private final Instant createdAt;
 
     @Transient
     private final boolean isNew;
 
     public static IdempotencyKey record(String key, String requestHash, UUID resultTransactionId) {
-        return new IdempotencyKey(key, requestHash, resultTransactionId, LocalDateTime.now(), true);
+        return new IdempotencyKey(key, requestHash, resultTransactionId, Instant.now().truncatedTo(ChronoUnit.MICROS), true);
     }
 
     @PersistenceCreator
@@ -33,7 +34,7 @@ public final class IdempotencyKey implements Persistable<String> {
             String id,
             String requestHash,
             UUID resultTransactionId,
-            LocalDateTime createdAt
+            Instant createdAt
     ) {
         this(id, requestHash, resultTransactionId, createdAt, false);
     }
@@ -42,7 +43,7 @@ public final class IdempotencyKey implements Persistable<String> {
             String id,
             String requestHash,
             UUID resultTransactionId,
-            LocalDateTime createdAt,
+            Instant createdAt,
             boolean isNew
     ) {
         this.id = Objects.requireNonNull(id, "id must not be null");
@@ -70,7 +71,7 @@ public final class IdempotencyKey implements Persistable<String> {
         return resultTransactionId;
     }
 
-    public LocalDateTime getCreatedAt() {
+    public Instant getCreatedAt() {
         return createdAt;
     }
 }

@@ -18,7 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -46,7 +46,7 @@ class TransactionControllerTest {
                 new BigDecimal(amount),
                 type,
                 TransactionStatus.APPROVED,
-                LocalDateTime.of(2026, 5, 14, 12, 0)
+                Instant.parse("2026-05-14T12:00:00Z")
         );
     }
 
