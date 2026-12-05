@@ -16,7 +16,7 @@ import java.util.UUID;
 public final class IdempotencyKey implements Persistable<String> {
 
     @Id
-    @Column("IDEMPOTENCY_KEY")
+    @Column("idempotency_key")
     private final String id;
     private final String requestHash;
     private final UUID resultTransactionId;

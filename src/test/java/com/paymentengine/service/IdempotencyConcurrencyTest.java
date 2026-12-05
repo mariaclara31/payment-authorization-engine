@@ -7,21 +7,20 @@ import com.paymentengine.domain.model.TransactionType;
 import com.paymentengine.repository.AccountRepository;
 import com.paymentengine.repository.IdempotencyKeyRepository;
 import com.paymentengine.repository.TransactionRepository;
+import com.paymentengine.support.CommittingPostgresDataJdbcTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,9 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DataJdbcTest
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext
+@CommittingPostgresDataJdbcTest
 class IdempotencyConcurrencyTest {
 
     @Autowired
@@ -71,6 +68,7 @@ class IdempotencyConcurrencyTest {
         AtomicInteger successCount = new AtomicInteger(0);
         AtomicInteger conflictCount = new AtomicInteger(0);
         AtomicInteger unexpectedCount = new AtomicInteger(0);
+        Queue<Throwable> unexpectedErrors = new ConcurrentLinkedQueue<>();
 
         for (int i = 0; i < threadCount; i++) {
             executor.submit(() -> {
@@ -86,6 +84,7 @@ class IdempotencyConcurrencyTest {
                     Thread.currentThread().interrupt();
                 } catch (RuntimeException e) {
                     unexpectedCount.incrementAndGet();
+                    unexpectedErrors.add(e);
                 } finally {
                     doneLatch.countDown();
                 }
@@ -104,6 +103,7 @@ class IdempotencyConcurrencyTest {
         String summary = "success=" + successCount.get()
                 + ", conflict=" + conflictCount.get()
                 + ", unexpected=" + unexpectedCount.get()
+                + ", firstUnexpected=" + describe(unexpectedErrors.peek())
                 + ", distinctResults=" + returnedIds.size()
                 + ", depositRecords=" + depositRecords
                 + ", finalBalance=" + finalBalance;
@@ -123,5 +123,9 @@ class IdempotencyConcurrencyTest {
         assertTrue(stored.isPresent(), "the key must be recorded. " + summary);
         assertEquals(returnedIds.iterator().next(), stored.get().getResultTransactionId(),
                 "the recorded key must point to the returned transaction. " + summary);
+    }
+
+    private static String describe(Throwable error) {
+        return error == null ? "none" : error.getClass().getSimpleName() + ": " + error.getMessage();
     }
 }

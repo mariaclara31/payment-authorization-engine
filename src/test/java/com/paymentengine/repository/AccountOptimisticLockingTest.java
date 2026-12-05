@@ -1,10 +1,10 @@
 package com.paymentengine.repository;
 
 import com.paymentengine.domain.model.Account;
+import com.paymentengine.support.PostgresDataJdbcTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.math.BigDecimal;
@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-@DataJdbcTest
+@PostgresDataJdbcTest
 class AccountOptimisticLockingTest {
 
     @Autowired

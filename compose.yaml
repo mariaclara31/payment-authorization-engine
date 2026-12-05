@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: paymentengine
+      POSTGRES_USER: paymentengine
+      POSTGRES_PASSWORD: paymentengine
+    ports:
+      - "55432:5432"

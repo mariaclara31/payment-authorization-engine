@@ -7,19 +7,18 @@ import com.paymentengine.domain.model.TransactionType;
 import com.paymentengine.repository.AccountRepository;
 import com.paymentengine.repository.IdempotencyKeyRepository;
 import com.paymentengine.repository.TransactionRepository;
+import com.paymentengine.support.CommittingPostgresDataJdbcTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,17 +34,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>Uses real threads, so it cannot run inside the default test transaction of
  * {@code @DataJdbcTest}: each worker opens its own connection, which cannot see
- * uncommitted data. {@code Propagation.NOT_SUPPORTED} disables that transaction,
- * so the setup commits and becomes visible to the workers.
- *
- * <p>Because the committed data is not rolled back, {@code @DirtiesContext}
- * discards the database after this class. This prevents the leftover account from
- * being seen by other test classes that share the same Spring context. This is a
- * design rule for test isolation; running this class alone does not exercise it.
+ * uncommitted data. {@link CommittingPostgresDataJdbcTest} disables that transaction, so the
+ * setup commits and becomes visible to the workers, and truncates every table after
+ * each test so the committed rows do not leak into other test classes that share
+ * the same PostgreSQL container.
  */
-@DataJdbcTest
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
-@DirtiesContext
+@CommittingPostgresDataJdbcTest
 class TransactionServiceConcurrencyTest {
 
     @Autowired
@@ -82,6 +76,7 @@ class TransactionServiceConcurrencyTest {
         AtomicInteger conflictCount = new AtomicInteger(0);
         AtomicInteger insufficientBalanceCount = new AtomicInteger(0);
         AtomicInteger unexpectedCount = new AtomicInteger(0);
+        Queue<Throwable> unexpectedErrors = new ConcurrentLinkedQueue<>();
 
         for (int i = 0; i < threadCount; i++) {
             executor.submit(() -> {
@@ -98,6 +93,7 @@ class TransactionServiceConcurrencyTest {
                     Thread.currentThread().interrupt();
                 } catch (RuntimeException e) {
                     unexpectedCount.incrementAndGet();
+                    unexpectedErrors.add(e);
                 } finally {
                     doneLatch.countDown();
                 }
@@ -114,6 +110,7 @@ class TransactionServiceConcurrencyTest {
                 + ", conflict=" + conflictCount.get()
                 + ", insufficient=" + insufficientBalanceCount.get()
                 + ", unexpected=" + unexpectedCount.get()
+                + ", firstUnexpected=" + describe(unexpectedErrors.peek())
                 + ", finalBalance=" + finalBalance;
 
         assertTrue(completed, "all threads should finish within the timeout. " + summary);
@@ -137,5 +134,9 @@ class TransactionServiceConcurrencyTest {
                 .count();
         assertEquals(successCount.get(), withdrawalRecords,
                 "exactly one transaction record must exist per successful withdrawal. " + summary);
+    }
+
+    private static String describe(Throwable error) {
+        return error == null ? "none" : error.getClass().getSimpleName() + ": " + error.getMessage();
     }
 }

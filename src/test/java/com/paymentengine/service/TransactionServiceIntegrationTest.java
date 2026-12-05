@@ -10,13 +10,12 @@ import com.paymentengine.domain.model.TransactionType;
 import com.paymentengine.repository.AccountRepository;
 import com.paymentengine.repository.IdempotencyKeyRepository;
 import com.paymentengine.repository.TransactionRepository;
+import com.paymentengine.support.PostgresDataJdbcTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
-import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.math.BigDecimal;
@@ -28,8 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DataJdbcTest
-@Sql("/schema.sql")
+@PostgresDataJdbcTest
 class TransactionServiceIntegrationTest {
 
     @Autowired
@@ -98,6 +96,17 @@ class TransactionServiceIntegrationTest {
             List<Transaction> transactions = transactionRepository.findByAccountId(id);
 
             assertEquals(2, transactions.size());
+        }
+
+        @Test
+        @DisplayName("creation timestamp survives the round trip to the database unchanged")
+        void createdAtRoundTripsUnchanged() {
+            UUID id = openAccountWith("customer-1", "100.00");
+            Transaction withdrawal = service.withdraw(id, money("30.00"));
+
+            Transaction loaded = transactionRepository.findById(withdrawal.getId()).orElseThrow();
+
+            assertEquals(withdrawal.getCreatedAt(), loaded.getCreatedAt());
         }
     }
 
