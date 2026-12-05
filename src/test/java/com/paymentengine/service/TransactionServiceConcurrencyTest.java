@@ -29,6 +29,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Proves that optimistic locking plus retry lets concurrent withdrawals succeed
+ * without overdrawing the account.
+ *
+ * <p>Uses real threads, so it cannot run inside the default test transaction of
+ * {@code @DataJdbcTest}: each worker opens its own connection, which cannot see
+ * uncommitted data. {@code Propagation.NOT_SUPPORTED} disables that transaction,
+ * so the setup commits and becomes visible to the workers.
+ *
+ * <p>Because the committed data is not rolled back, {@code @DirtiesContext}
+ * discards the database after this class. This prevents the leftover account from
+ * being seen by other test classes that share the same Spring context. This is a
+ * design rule for test isolation; running this class alone does not exercise it.
+ */
 @DataJdbcTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DirtiesContext
