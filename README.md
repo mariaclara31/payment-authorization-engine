@@ -1,5 +1,7 @@
 # Payment Authorization Engine
 
+[![CI](https://github.com/mariaclara31/payment-authorization-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/mariaclara31/payment-authorization-engine/actions/workflows/ci.yml)
+
 A project implementing the core of a banking system — accounts, transactions,
 and transfers — exposed through a REST API. Built to demonstrate clean architecture,
 domain modeling, concurrency control, idempotent writes, and solid testing practices
@@ -18,10 +20,14 @@ to the web layer.
 
 - **Java 25**
 - **Spring Boot 4.1** (Spring Framework 7)
-- **Spring Data JDBC** with **H2** (in-memory database)
+- **Spring Data JDBC** with **PostgreSQL 17**
+- **Flyway** for schema migrations
 - **Maven** as the build tool
 - **JUnit 5** and **Mockito** for testing
 - **MockMvc** and **RestTestClient** for web-layer tests
+- **Testcontainers** for database tests against a real PostgreSQL
+- **Docker Compose** for local development
+- **GitHub Actions** for continuous integration
 
 ## Architecture
 
@@ -112,8 +118,8 @@ What the tests verify:
   failures.
 
 What they do not verify: behavior across multiple application instances (the
-tests use one JVM and one in-memory database), and the retry limit under sustained
-heavy contention. The retry is immediate, with no backoff.
+tests use one JVM against one PostgreSQL instance), and the retry limit under
+sustained heavy contention. The retry is immediate, with no backoff.
 
 ## Idempotency
 
@@ -151,6 +157,25 @@ What they do not verify: that the primary key on the idempotency table is what
 resolves the race. With the same key, requests also target the same account, so the
 account's version check probably serializes them first. The unique key is a second
 safeguard that these tests do not isolate.
+
+## Database
+
+The schema lives in Flyway migrations under `src/main/resources/db/migration`. The
+application and the tests run the same migrations, so there is a single source of
+truth for the schema. An applied migration is never edited; every change is a new
+version.
+
+- **Plain `snake_case` identifiers,** matching how PostgreSQL folds unquoted names.
+- **Invariants enforced by the database as well as the domain:** a balance cannot be
+  negative, an amount must be positive, and every idempotency key points to an
+  existing transaction.
+- **Indexes** on `transactions.account_id` (PostgreSQL does not index foreign keys
+  automatically) and on `accounts.customer_id`.
+- **Timestamps are `TIMESTAMPTZ`,** mapped to `Instant` in the domain. A
+  `LocalDateTime` has no offset, which makes a stored time ambiguous for auditing.
+  PostgreSQL keeps microseconds and rounds anything finer, so the domain truncates to
+  microseconds before saving; a round-trip test checks that the stored value is
+  identical. In JSON, timestamps are UTC and end with `Z`.
 
 ## Request flow
 
@@ -216,8 +241,9 @@ consistent `ErrorResponse` body:
 - **Domain** — direct tests of `Account`, `Transaction`, and `TransactionCollection`.
 - **Service (unit)** — Mockito, with the repositories mocked, including the
   idempotency paths.
-- **Service (integration)** — `@DataJdbcTest` against a real H2 database, verifying
-  persistence, transaction records, balance conservation, and idempotent replay.
+- **Service (integration)** — against PostgreSQL, verifying persistence,
+  transaction records, balance conservation, timestamp round trips, and idempotent
+  replay.
 - **Concurrency** — real threads against the database, for withdrawals and for
   repeated idempotent requests.
 - **Web layer** — `AccountControllerTest` with **MockMvc** and
@@ -225,20 +251,46 @@ consistent `ErrorResponse` body:
   `GlobalExceptionHandler`, including the `409`, `422`, and missing-header cases.
 - **Fingerprint** — unit tests for `RequestFingerprint`.
 
-The suite has 113 tests.
+### Database test infrastructure
+
+All database tests share one PostgreSQL container, started once per JVM through
+Testcontainers. Two annotations in `com.paymentengine.support` define how a test uses
+it:
+
+- `@PostgresDataJdbcTest` — each test runs in a transaction that is rolled back, so
+  it leaves nothing behind.
+- `@CommittingPostgresDataJdbcTest` — for tests where other threads must see the
+  data. The test transaction is disabled, and every table is truncated after each
+  test. Because the container is shared, `@DirtiesContext` would not reset it.
+
+`TestAnnotationContractTest` checks that each annotation produces the expected
+transactional behaviour. The concurrency tests follow the `concurrency-test` skill in
+`.claude/skills`.
+
+The suite has 116 tests and runs on every pull request through GitHub Actions.
 
 ## Running the project
 
-Prerequisites: JDK 17 or higher and Maven (or use the `./mvnw` wrapper).
+Prerequisites: JDK 17 or higher and Docker. Maven is optional; the `./mvnw`
+wrapper downloads it.
 
-Compile and run the tests:
+Compile and run the tests (Docker must be running, because the tests start a
+PostgreSQL container):
 
-    mvn clean test
+    ./mvnw clean test
 
-Start the application (port 8080). Data lives in an in-memory H2 database and is
-lost on restart:
+Start the application on port 8080:
 
-    mvn spring-boot:run
+    ./mvnw spring-boot:run
+
+Spring Boot reads `compose.yaml`, starts PostgreSQL on port 55432, and connects to
+it. Flyway creates the schema on first start. The container is stopped, not removed,
+when the application stops, so data survives restarts; `docker compose down -v`
+removes it.
+
+The packaged jar does not include the Docker Compose support. To run it, provide a
+datasource, for example with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`,
+and `SPRING_DATASOURCE_PASSWORD`.
 
 ### Usage examples
 
@@ -277,8 +329,6 @@ Transfer between accounts:
 - **`POST /accounts` is not idempotent.**
 - **Retry without backoff.** Conflicts are retried immediately. Under heavy
   contention, exponential backoff with jitter would be more robust.
-- **Schema is a plain `schema.sql`,** duplicated for main and test. A migration
-  tool such as Flyway would give a single source of truth.
-- **In-memory H2.** Data does not survive a restart, and the concurrency tests run
-  against a single JVM. PostgreSQL with Testcontainers is the natural next step.
+- **Single instance.** The concurrency tests run in one JVM. Behaviour with several
+  application instances sharing the database is not tested.
 - **No authentication or authorization.**
